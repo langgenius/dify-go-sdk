@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -687,6 +688,38 @@ func TestPluginsAreWalkedPastAFullPageWhenDifyReportsNoTotal(t *testing.T) {
 	plugins, err := f.management(t).Tools.Plugins(context.Background())
 	if err != nil || len(plugins) != 257 {
 		t.Errorf("got %d plugins, %v", len(plugins), err)
+	}
+}
+
+func TestThePluginListingStopsWithinItsLastBatch(t *testing.T) {
+	// MaxWalk falls inside a 256-item batch. A short final batch used to
+	// skip the ceiling, and a full one could exceed it even on an error.
+	for _, total := range []int{dify.MaxWalk, dify.MaxWalk + 1, dify.MaxWalk + 256} {
+		t.Run(fmt.Sprint(total), func(t *testing.T) {
+			f := newConsole(t, routes{
+				"GET /workspaces/current/plugin/list": func(w http.ResponseWriter, r *http.Request) {
+					page, _ := strconv.Atoi(r.URL.Query().Get("page"))
+					start := (page - 1) * 256
+					plugins := make([]any, max(0, min(256, total-start)))
+					for i := range plugins {
+						plugins[i] = map[string]any{"plugin_id": strconv.Itoa(start + i)}
+					}
+					writeJSON(w, 200, map[string]any{"plugins": plugins, "total": total})
+				},
+			})
+			plugins, err := f.management(t).Tools.Plugins(context.Background())
+			if len(plugins) != dify.MaxWalk || plugins[dify.MaxWalk-1].PluginID != strconv.Itoa(dify.MaxWalk-1) {
+				t.Errorf("got %d plugins, want the first %d", len(plugins), dify.MaxWalk)
+			}
+			var limit *dify.PageLimitError
+			if total == dify.MaxWalk {
+				if err != nil {
+					t.Errorf("the list fits exactly: %v", err)
+				}
+			} else if !errors.As(err, &limit) || limit.Limit != dify.MaxWalk {
+				t.Errorf("got %v, want a PageLimitError for %d", err, dify.MaxWalk)
+			}
+		})
 	}
 }
 

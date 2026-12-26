@@ -345,6 +345,10 @@ func (tl *Tools) Plugins(ctx context.Context) ([]*entity.Plugin, error) {
 			return out, err
 		}
 		plugins := codec.PluginsFrom(o)
+		// The last batch can straddle the ceiling even when it is short.
+		if left := codec.MaxWalk - len(out); len(plugins) > left {
+			return append(out, plugins[:left]...), &codec.PageLimitError{Limit: codec.MaxWalk}
+		}
 		out = append(out, plugins...)
 		// A short page is the end, and so is reaching the total when Dify
 		// reports one. A missing total is not a total of zero: reading it as

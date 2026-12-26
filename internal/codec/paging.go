@@ -25,8 +25,8 @@ type PageLimitError struct {
 }
 
 func (e *PageLimitError) Error() string {
-	return fmt.Sprintf("dify: walked %d items and Dify still says there are more; "+
-		"pass a larger ceiling to All if the listing really is this long, or narrow it with the listing's own filters", e.Limit)
+	return fmt.Sprintf("dify: listing exceeds the limit of %d items. "+
+		"For Page.All or Page.Collect, pass a larger ceiling or narrow the listing with filters", e.Limit)
 }
 
 // Page is one page of a listing, and how to get the rest.
@@ -78,7 +78,7 @@ func (p *Page[T]) All(ctx context.Context, ceiling ...int) iter.Seq2[T, error] {
 		page := p
 		for page != nil {
 			for _, item := range page.Items {
-				if walked >= limit && page.HasMore {
+				if walked >= limit {
 					yield(zero, &PageLimitError{Limit: limit})
 					return
 				}

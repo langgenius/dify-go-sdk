@@ -83,6 +83,46 @@ func TestAWalkThatNeverEndsStopsAtItsCeiling(t *testing.T) {
 	}
 }
 
+func TestTheLastPageCannotTakeAWalkPastItsCeiling(t *testing.T) {
+	// Checking has_more before enforcing the ceiling let the whole last page through.
+	f := newFakeDify(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("page") == "1" {
+			writeJSON(w, 200, map[string]any{
+				"data":     []any{map[string]any{"id": "a"}, map[string]any{"id": "b"}, map[string]any{"id": "c"}},
+				"has_more": true, "limit": 3, "total": 5,
+			})
+			return
+		}
+		writeJSON(w, 200, map[string]any{
+			"data":     []any{map[string]any{"id": "d"}, map[string]any{"id": "e"}},
+			"has_more": false, "limit": 3, "total": 5,
+		})
+	})
+	ctx := context.Background()
+	page, err := f.app(t).Annotations.List(ctx, &dify.AnnotationListParams{Limit: 3})
+	if err != nil {
+		t.Fatal(err)
+	}
+	all, err := page.Collect(ctx, 4)
+	var limit *dify.PageLimitError
+	if !errors.As(err, &limit) || limit.Limit != 4 || len(all) != 4 || all[3].ID != "d" {
+		t.Errorf("got %d items, %v. Want the first four and a PageLimitError", len(all), err)
+	}
+	all, err = page.Collect(ctx, 5)
+	if err != nil || len(all) != 5 || all[4].ID != "e" {
+		t.Errorf("a listing that fits exactly should finish normally: %d items, %v", len(all), err)
+	}
+}
+
+func TestASinglePageStillHonorsTheDefaultCeiling(t *testing.T) {
+	page := dify.Page[int]{Items: make([]int, dify.MaxWalk+1)}
+	all, err := page.Collect(context.Background())
+	var limit *dify.PageLimitError
+	if !errors.As(err, &limit) || limit.Limit != dify.MaxWalk || len(all) != dify.MaxWalk {
+		t.Errorf("got %d items, %v. Want %d and a PageLimitError", len(all), err, dify.MaxWalk)
+	}
+}
+
 func TestAPageClaimingMoreButEmptyEndsTheWalk(t *testing.T) {
 	f := newFakeDify(t, func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, map[string]any{"data": []any{}, "has_more": true})

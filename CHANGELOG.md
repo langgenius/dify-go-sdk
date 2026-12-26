@@ -6,6 +6,12 @@ version may change the API.
 
 ## Unreleased
 
+### Fixed
+
+- `Page.All` and `Page.Collect` respect the item ceiling even on the last
+  page. `Tools.Plugins` also stops at `MaxWalk` when a batch crosses it.
+  Exactly filling the limit still succeeds.
+
 ## v0.0.1 — 2026-09-28
 
 The first release: a Go client for Dify, ported from the "using Dify" half of
